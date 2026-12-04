@@ -2489,7 +2489,8 @@ void PhysicsSystem::CheckSleepAndUpdateBounds(uint32 inIslandIndex, const Physic
 		int all_can_sleep = mPhysicsSettings.mAllowSleeping? int(ECanSleep::CanSleep) : int(ECanSleep::CannotSleep);
 
 		float time_before_sleep = mPhysicsSettings.mTimeBeforeSleep;
-		float max_movement = mPhysicsSettings.mPointVelocitySleepThreshold * time_before_sleep;
+		float point_velocity_threshold = mPhysicsSettings.mPointVelocitySleepThreshold;
+		float max_movement = point_velocity_threshold * time_before_sleep;
 
 		for (const BodyID *body_id = bodies_begin; body_id < bodies_end; ++body_id)
 		{
@@ -2499,7 +2500,7 @@ void PhysicsSystem::CheckSleepAndUpdateBounds(uint32 inIslandIndex, const Physic
 			body.CalculateWorldSpaceBoundsInternal();
 
 			// Update sleeping
-			all_can_sleep &= int(body.UpdateSleepStateInternal(ioContext->mStepDeltaTime, max_movement, time_before_sleep));
+			all_can_sleep &= int(body.UpdateSleepStateInternal(ioContext->mStepDeltaTime, max_movement, time_before_sleep, point_velocity_threshold));
 
 			// Reset force and torque
 			MotionProperties *mp = body.GetMotionProperties();
@@ -2532,7 +2533,7 @@ void PhysicsSystem::JobSolvePositionConstraints(PhysicsUpdateContext *ioContext,
 {
 #ifdef JPH_ENABLE_ASSERTS
 	// We fix up position errors
-	BodyAccess::Grant grant(BodyAccess::EAccess::None, BodyAccess::EAccess::ReadWrite);
+	BodyAccess::Grant grant(BodyAccess::EAccess::Read, BodyAccess::EAccess::ReadWrite);
 
 	// Can only deactivate bodies
 	BodyManager::GrantActiveBodiesAccess grant_active(false, true);

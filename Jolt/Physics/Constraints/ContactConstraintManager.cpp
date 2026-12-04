@@ -1032,6 +1032,11 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
 	// Start with not handled
 	outPairHandled = false;
 
+	// A sphere's surface is invariant under rotation, but reusing the manifold rotates its local contact
+	// points (and the normal if it is body 2). Recompute the geometry; the new manifold can still warm start.
+	if (inBody1.GetShape()->GetSubType() == EShapeSubType::Sphere || inBody2.GetShape()->GetSubType() == EShapeSubType::Sphere)
+		return;
+
 	// Swap bodies so that body 1 id < body 2 id
 	Body *body1, *body2;
 	if (inBody1.GetID() < inBody2.GetID())

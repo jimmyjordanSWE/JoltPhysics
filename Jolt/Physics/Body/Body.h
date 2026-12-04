@@ -400,7 +400,7 @@ public:
 	uint32					GetIndexInActiveBodiesInternal() const							{ return mMotionProperties != nullptr? mMotionProperties->GetIndexInActiveBodiesInternal() : cInactiveIndex; }
 
 	/// Update eligibility for sleeping
-	ECanSleep				UpdateSleepStateInternal(float inDeltaTime, float inMaxMovement, float inTimeBeforeSleep);
+	ECanSleep				UpdateSleepStateInternal(float inDeltaTime, float inMaxMovement, float inTimeBeforeSleep, float inPointVelocityThreshold);
 
 	/// Saving state for replay
 	void					SaveState(StateRecorder &inStream) const;

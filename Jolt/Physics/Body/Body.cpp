@@ -142,7 +142,7 @@ void Body::SetShapeInternal(const Shape *inShape, bool inUpdateMassProperties)
 	CalculateWorldSpaceBoundsInternal();
 }
 
-ECanSleep Body::UpdateSleepStateInternal(float inDeltaTime, float inMaxMovement, float inTimeBeforeSleep)
+ECanSleep Body::UpdateSleepStateInternal(float inDeltaTime, float inMaxMovement, float inTimeBeforeSleep, float inPointVelocityThreshold)
 {
 	// Check override & sensors will never go to sleep (they would stop detecting collisions with sleeping bodies)
 	if (!mMotionProperties->mAllowSleeping || IsSensor())
@@ -180,7 +180,21 @@ ECanSleep Body::UpdateSleepStateInternal(float inDeltaTime, float inMaxMovement,
 		}
 	}
 
-	return mMotionProperties->AccumulateSleepTime(inDeltaTime, inTimeBeforeSleep);
+	ECanSleep can_sleep = mMotionProperties->AccumulateSleepTime(inDeltaTime, inTimeBeforeSleep);
+	if (can_sleep == ECanSleep::CannotSleep || mShape->GetSubType() != EShapeSubType::Sphere)
+		return can_sleep;
+
+	// A sphere can accelerate while rolling through a small swept region. Verify the same witness
+	// points against the sleep speed after the velocity solve before stopping it.
+	const float max_speed_sq = Square(inPointVelocityThreshold);
+	for (RVec3Arg point : points)
+		if (GetPointVelocity(point).LengthSq() > max_speed_sq)
+		{
+			mMotionProperties->ResetSleepTestSpheres(points);
+			return ECanSleep::CannotSleep;
+		}
+
+	return ECanSleep::CanSleep;
 }
 
 void Body::GetSubmergedVolume(RVec3Arg inSurfacePosition, Vec3Arg inSurfaceNormal, float &outTotalVolume, float &outSubmergedVolume, Vec3 &outRelativeCenterOfBuoyancy) const
