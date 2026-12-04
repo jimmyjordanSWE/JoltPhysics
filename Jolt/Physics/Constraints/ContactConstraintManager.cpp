@@ -183,6 +183,23 @@ void ContactConstraintManager::ContactConstraint<Type1, Type2>::CalculateFrictio
 	}
 }
 
+template <EMotionType Type1, EMotionType Type2>
+void ContactConstraintManager::ContactConstraint<Type1, Type2>::CalculateRollingConstraintProperties(Mat44Arg inInvI1, Mat44Arg inInvI2, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings)
+{
+	// Rolling resistance: two angular parts on the relative rotation about the tangents, their combined torque bounded
+	// by mCombinedRollingResistance times the normal impulse (sSolveVelocityConstraint), like the linear friction.
+	if (inSettings.mCombinedRollingResistance > 0.0f)
+	{
+		mRollingConstraint1.CalculateConstraintProperties(inInvI1, inInvI2, inWorldSpaceTangent1);
+		mRollingConstraint2.CalculateConstraintProperties(inInvI1, inInvI2, inWorldSpaceTangent2);
+	}
+	else
+	{
+		mRollingConstraint1.Deactivate();
+		mRollingConstraint2.Deactivate();
+	}
+}
+
 #ifdef JPH_DEBUG_RENDERER
 template <EMotionType Type1, EMotionType Type2>
 void ContactConstraintManager::ContactConstraint<Type1, Type2>::Draw(DebugRenderer *inRenderer, const ManifoldCache &inManifoldCache, ColorArg inManifoldColor) const
@@ -258,6 +275,7 @@ void ContactConstraintManager::CachedManifold::SaveState(StateRecorder &inStream
 	inStream.Write(mContactNormal);
 	inStream.Write(mFrictionLambda);
 	inStream.Write(mAngularFrictionLambda);
+	inStream.Write(mRollingLambda);
 }
 
 void ContactConstraintManager::CachedManifold::RestoreState(StateRecorder &inStream)
@@ -265,6 +283,7 @@ void ContactConstraintManager::CachedManifold::RestoreState(StateRecorder &inStr
 	inStream.Read(mContactNormal);
 	inStream.Read(mFrictionLambda);
 	inStream.Read(mAngularFrictionLambda);
+	inStream.Read(mRollingLambda);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -822,6 +841,7 @@ JPH_INLINE ContactConstraintManager::ContactConstraint<Type1, Type2> *ContactCon
 	tangent1.StoreFloat3(&constraint->mWorldSpaceTangent1);
 	inWorldSpaceNormal.Cross(tangent1).StoreFloat3(&constraint->mWorldSpaceTangent2);
 	constraint->mCombinedFriction = inSettings.mCombinedFriction;
+	constraint->mCombinedRollingResistance = inSettings.mCombinedRollingResistance;
 	constraint->mInvInertiaScale1 = inSettings.mInvInertiaScale1;
 	constraint->mInvInertiaScale2 = inSettings.mInvInertiaScale2;
 	constraint->mCachedManifoldHandle = inCachedManifoldHandle;
@@ -880,6 +900,7 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 		ContactSettings settings;
 		settings.mCombinedFriction = mCombineFriction(inBody1, input_key.GetSubShapeID1(), inBody2, input_key.GetSubShapeID2());
 		settings.mCombinedRestitution = mCombineRestitution(inBody1, input_key.GetSubShapeID1(), inBody2, input_key.GetSubShapeID2());
+		settings.mCombinedRollingResistance = mCombineRollingResistance(inBody1, input_key.GetSubShapeID1(), inBody2, input_key.GetSubShapeID2());
 		settings.mIsSensor = inBody1.IsSensor() || inBody2.IsSensor();
 
 		// Calculate world space contact normal
@@ -983,6 +1004,11 @@ void ContactConstraintManager::TemplatedGetContactsFromCache(ContactAllocator &i
 			constraint->mFrictionConstraint2.SetTotalLambda(output_cm->mFrictionLambda[1]);
 			constraint->mAngularFrictionConstraint.SetTotalLambda(output_cm->mAngularFrictionLambda);
 			constraint->CalculateFrictionConstraintProperties(constraint->mInvMass1, constraint->mInvMass2, inv_i1, inv_i2, r1, r2, world_space_normal, t1, t2, settings);
+
+			// Setup rolling resistance constraints
+			constraint->mRollingConstraint1.SetTotalLambda(output_cm->mRollingLambda[0]);
+			constraint->mRollingConstraint2.SetTotalLambda(output_cm->mRollingLambda[1]);
+			constraint->CalculateRollingConstraintProperties(inv_i1, inv_i2, t1, t2, settings);
 
 		#ifdef JPH_DEBUG_RENDERER
 			// Draw the manifold
@@ -1160,6 +1186,7 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 	ContactSettings settings;
 	settings.mCombinedFriction = mCombineFriction(inBody1, inManifold.mSubShapeID1, inBody2, inManifold.mSubShapeID2);
 	settings.mCombinedRestitution = mCombineRestitution(inBody1, inManifold.mSubShapeID1, inBody2, inManifold.mSubShapeID2);
+	settings.mCombinedRollingResistance = mCombineRollingResistance(inBody1, inManifold.mSubShapeID1, inBody2, inManifold.mSubShapeID2);
 	settings.mIsSensor = inBody1.IsSensor() || inBody2.IsSensor();
 
 	// Get the contact points for the old cache entry
@@ -1299,14 +1326,19 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 			constraint->mFrictionConstraint1.SetTotalLambda(old_manifold->mFrictionLambda[0]);
 			constraint->mFrictionConstraint2.SetTotalLambda(old_manifold->mFrictionLambda[1]);
 			constraint->mAngularFrictionConstraint.SetTotalLambda(old_manifold->mAngularFrictionLambda);
+			constraint->mRollingConstraint1.SetTotalLambda(old_manifold->mRollingLambda[0]);
+			constraint->mRollingConstraint2.SetTotalLambda(old_manifold->mRollingLambda[1]);
 		}
 		else
 		{
 			constraint->mFrictionConstraint1.SetTotalLambda(0.0f);
 			constraint->mFrictionConstraint2.SetTotalLambda(0.0f);
 			constraint->mAngularFrictionConstraint.SetTotalLambda(0.0f);
+			constraint->mRollingConstraint1.SetTotalLambda(0.0f);
+			constraint->mRollingConstraint2.SetTotalLambda(0.0f);
 		}
 		constraint->CalculateFrictionConstraintProperties(constraint->mInvMass1, constraint->mInvMass2, inv_i1, inv_i2, r1, r2, inManifold.mWorldSpaceNormal, t1, t2, settings);
+		constraint->CalculateRollingConstraintProperties(inv_i1, inv_i2, t1, t2, settings);
 
 #ifdef JPH_DEBUG_RENDERER
 		// Draw the manifold
@@ -1335,6 +1367,8 @@ void ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
 		new_manifold->mFrictionLambda[0] = 0.0f;
 		new_manifold->mFrictionLambda[1] = 0.0f;
 		new_manifold->mAngularFrictionLambda = 0.0f;
+		new_manifold->mRollingLambda[0] = 0.0f;
+		new_manifold->mRollingLambda[1] = 0.0f;
 	}
 
 	// Store cached contact point in body pair cache
@@ -1403,6 +1437,7 @@ void ContactConstraintManager::OnCCDContactAdded(ContactAllocator &ioContactAllo
 	// Calculate contact settings
 	outSettings.mCombinedFriction = mCombineFriction(inBody1, inManifold.mSubShapeID1, inBody2, inManifold.mSubShapeID2);
 	outSettings.mCombinedRestitution = mCombineRestitution(inBody1, inManifold.mSubShapeID1, inBody2, inManifold.mSubShapeID2);
+	outSettings.mCombinedRollingResistance = mCombineRollingResistance(inBody1, inManifold.mSubShapeID1, inBody2, inManifold.mSubShapeID2);
 	outSettings.mIsSensor = false; // For now, no sensors are supported during CCD
 
 	// The remainder of this function only deals with calling contact callbacks, if there's no contact callback we also don't need to do this work
@@ -1620,6 +1655,10 @@ void ContactConstraintManager::sWarmStartConstraint(ContactConstraintBase &ioCon
 		any_impulse_applied = true;
 	if (constraint.mAngularFrictionConstraint.IsActive() && constraint.mAngularFrictionConstraint.WarmStart(angular_velocity1, angular_velocity2, inWarmStartImpulseRatio))
 		any_impulse_applied = true;
+	if (constraint.mRollingConstraint1.IsActive() && constraint.mRollingConstraint1.WarmStart(angular_velocity1, angular_velocity2, inWarmStartImpulseRatio))
+		any_impulse_applied = true;
+	if (constraint.mRollingConstraint2.IsActive() && constraint.mRollingConstraint2.WarmStart(angular_velocity1, angular_velocity2, inWarmStartImpulseRatio))
+		any_impulse_applied = true;
 
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 	{
@@ -1709,12 +1748,13 @@ bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &i
 
 	bool linear_friction_active = constraint.mFrictionConstraint1.IsActive() || constraint.mFrictionConstraint2.IsActive();
 	bool angular_friction_active = constraint.mAngularFrictionConstraint.IsActive();
+	bool rolling_active = constraint.mRollingConstraint1.IsActive() || constraint.mRollingConstraint2.IsActive();
 
 	// Calculate max impulse that can be applied. Note that we're using the non-penetration impulse from the previous iteration here.
 	// We do this because non-penetration is more important so is solved last (the last things that are solved in an iterative solver
 	// contribute the most).
-	float max_linear_lambda = 0.0f, max_angular_lambda = 0.0f;
-	if (linear_friction_active || angular_friction_active)
+	float max_linear_lambda = 0.0f, max_angular_lambda = 0.0f, max_rolling_lambda = 0.0f;
+	if (linear_friction_active || angular_friction_active || rolling_active)
 	{
 		for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
 		{
@@ -1723,6 +1763,7 @@ bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &i
 			max_linear_lambda += lambda;
 			max_angular_lambda += wcp.mDistanceToFrictionCenter * lambda;
 		}
+		max_rolling_lambda = max_linear_lambda * constraint.mCombinedRollingResistance;
 		max_linear_lambda *= constraint.mCombinedFriction;
 		max_angular_lambda *= constraint.mCombinedFriction;
 	}
@@ -1754,6 +1795,25 @@ bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &i
 	Vec3 ws_normal = constraint.GetWorldSpaceNormal();
 	if (angular_friction_active && constraint.mAngularFrictionConstraint.SolveVelocityConstraint(angular_velocity1, angular_velocity2, ws_normal, -max_angular_lambda, max_angular_lambda))
 		any_impulse_applied = true;
+
+	// Apply rolling resistance: stop the relative rotation about the tangents with at most max_rolling_lambda of
+	// angular impulse in total (a disc, as the linear friction)
+	if (rolling_active)
+	{
+		float lambda1 = constraint.mRollingConstraint1.SolveVelocityConstraintGetTotalLambda(angular_velocity1, angular_velocity2, t1);
+		float lambda2 = constraint.mRollingConstraint2.SolveVelocityConstraintGetTotalLambda(angular_velocity1, angular_velocity2, t2);
+		float total_lambda_sq = Square(lambda1) + Square(lambda2);
+		if (total_lambda_sq > Square(max_rolling_lambda) + FLT_MIN)
+		{
+			float scale = MulRSqrtApproximate(max_rolling_lambda, total_lambda_sq);
+			lambda1 *= scale;
+			lambda2 *= scale;
+		}
+		if (constraint.mRollingConstraint1.SolveVelocityConstraintApplyLambda(angular_velocity1, angular_velocity2, lambda1))
+			any_impulse_applied = true;
+		if (constraint.mRollingConstraint2.SolveVelocityConstraintApplyLambda(angular_velocity1, angular_velocity2, lambda2))
+			any_impulse_applied = true;
+	}
 
 	// Then apply all non-penetration constraints
 	for (uint32 i = 0; i < constraint.mNumContactPoints; ++i)
@@ -1844,6 +1904,8 @@ void ContactConstraintManager::sStoreAppliedImpulses(ContactConstraintBase &ioCo
 	cached_manifold.mFrictionLambda[0] = constraint.mFrictionConstraint1.GetTotalLambda();
 	cached_manifold.mFrictionLambda[1] = constraint.mFrictionConstraint2.GetTotalLambda();
 	cached_manifold.mAngularFrictionLambda = constraint.mAngularFrictionConstraint.GetTotalLambda();
+	cached_manifold.mRollingLambda[0] = constraint.mRollingConstraint1.GetTotalLambda();
+	cached_manifold.mRollingLambda[1] = constraint.mRollingConstraint2.GetTotalLambda();
 }
 
 void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintOffsetBegin, const uint32 *inConstraintOffsetEnd) const

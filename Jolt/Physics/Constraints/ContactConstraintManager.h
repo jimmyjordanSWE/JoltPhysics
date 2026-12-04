@@ -62,6 +62,12 @@ public:
 	void						SetCombineRestitution(CombineFunction inCombineRestitution)			{ mCombineRestitution = inCombineRestitution; }
 	CombineFunction				GetCombineRestitution() const										{ return mCombineRestitution; }
 
+	/// Set the function that returns the rolling resistance lever arm of two bodies in m: the rolling torque bound
+	/// per unit normal force, usually a dimensionless rolling resistance coefficient times the rolling radius.
+	/// Default method returns 0 (no rolling resistance).
+	void						SetCombineRollingResistance(CombineFunction inCombineRollingResistance) { mCombineRollingResistance = inCombineRollingResistance; }
+	CombineFunction				GetCombineRollingResistance() const									{ return mCombineRollingResistance; }
+
 	/// Get the max number of contact constraints that are allowed
 	uint32						GetMaxConstraints() const											{ return mMaxConstraints; }
 
@@ -305,6 +311,7 @@ private:
 		/// Total applied impulse during the last update that it was used
 		Vector<2>				mFrictionLambda;
 		float					mAngularFrictionLambda;
+		Vector<2>				mRollingLambda;
 
 		/// Flags for this cached manifold
 		enum class EFlags : uint16
@@ -323,7 +330,7 @@ private:
 		CachedContactPoint		mContactPoints[1];
 	};
 
-	static_assert(sizeof(CachedManifold) == 60, "This structure is expect to not contain any waste due to alignment");
+	static_assert(sizeof(CachedManifold) == 68,"This structure is expect to not contain any waste due to alignment");
 	static_assert(alignof(CachedManifold) == 4, "Assuming 4 byte aligned");
 
 	/// Define a map that maps SubShapeIDPair -> manifold
@@ -470,6 +477,7 @@ private:
 		Float3					mWorldSpaceTangent1;
 		Float3					mWorldSpaceTangent2;
 		float					mCombinedFriction;
+		float					mCombinedRollingResistance;
 		float					mInvMass1;
 		float					mInvInertiaScale1;
 		float					mInvMass2;
@@ -486,6 +494,9 @@ private:
 		/// Calculate constraint properties for the friction constraint
 		JPH_INLINE void			CalculateFrictionConstraintProperties(float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, const Vec3 *inR1, const Vec3 *inR2, Vec3Arg inWorldSpaceNormal, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings);
 
+		/// Calculate constraint properties for the rolling resistance constraint (relative rotation about the tangents)
+		JPH_INLINE void			CalculateRollingConstraintProperties(Mat44Arg inInvI1, Mat44Arg inInvI2, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings);
+
 	#ifdef JPH_DEBUG_RENDERER
 		/// Draw the state of the contact constraint
 		void					Draw(DebugRenderer *inRenderer, const ManifoldCache &inManifoldCache, ColorArg inManifoldColor) const;
@@ -494,6 +505,8 @@ private:
 		ContactConstraintPart<Type1, Type2> mFrictionConstraint1;
 		ContactConstraintPart<Type1, Type2>	mFrictionConstraint2;
 		AngularFrictionConstraintPart<Type1, Type2> mAngularFrictionConstraint;
+		AngularFrictionConstraintPart<Type1, Type2> mRollingConstraint1;
+		AngularFrictionConstraintPart<Type1, Type2> mRollingConstraint2;
 
 		WorldContactPoint<Type1, Type2> mContactPoints[1];
 	};
@@ -554,6 +567,7 @@ private:
 	/// Functions that are used to combine friction and restitution of 2 bodies
 	CombineFunction				mCombineFriction = [](const Body &inBody1, const SubShapeID &, const Body &inBody2, const SubShapeID &) { return Sqrt(inBody1.GetFriction() * inBody2.GetFriction()); };
 	CombineFunction				mCombineRestitution = [](const Body &inBody1, const SubShapeID &, const Body &inBody2, const SubShapeID &) { return max(inBody1.GetRestitution(), inBody2.GetRestitution()); };
+	CombineFunction				mCombineRollingResistance = [](const Body &, const SubShapeID &, const Body &, const SubShapeID &) { return 0.0f; };
 
 	/// The constraints that were added this frame
 	uint8 *						mConstraints = nullptr; ///< Cast to ContactConstraint<MotionType1, MotionType2> depending on the motion types of the bodies in the constraint

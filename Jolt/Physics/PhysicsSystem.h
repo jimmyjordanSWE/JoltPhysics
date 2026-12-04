@@ -81,6 +81,11 @@ public:
 	void						SetCombineRestitution(ContactConstraintManager::CombineFunction inCombineRestitution) { mContactManager.SetCombineRestitution(inCombineRestitution); }
 	ContactConstraintManager::CombineFunction GetCombineRestitution() const					{ return mContactManager.GetCombineRestitution(); }
 
+	/// Set the function that returns the rolling resistance lever arm (m) of two bodies: the rolling torque bound per
+	/// unit normal force. Default method returns 0 (no rolling resistance).
+	void						SetCombineRollingResistance(ContactConstraintManager::CombineFunction inCombineRollingResistance) { mContactManager.SetCombineRollingResistance(inCombineRollingResistance); }
+	ContactConstraintManager::CombineFunction GetCombineRollingResistance() const			{ return mContactManager.GetCombineRollingResistance(); }
+
 	/// Set/get the shape filter that will be used during simulation. This can be used to exclude shapes within a body from colliding with each other.
 	/// E.g. if you have a high detail and a low detail collision model, you can attach them to the same body in a StaticCompoundShape and use the ShapeFilter
 	/// to exclude the high detail collision model when simulating and exclude the low detail collision model when casting rays. Note that in this case

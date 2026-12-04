@@ -120,6 +120,31 @@ public:
 		return ApplyVelocityStep(ioAngularVelocity1, ioAngularVelocity2, lambda);
 	}
 
+	/// Split form of SolveVelocityConstraint for parts whose impulses share one bound (rolling resistance about two
+	/// tangents, clamped to a disc like the linear friction): the total lambda this iteration would reach unclamped.
+	inline float				SolveVelocityConstraintGetTotalLambda(Vec3Arg inAngularVelocity1, Vec3Arg inAngularVelocity2, Vec3Arg inWorldSpaceAxis) const
+	{
+		float jv;
+		if constexpr (Type1 != EMotionType::Static && Type2 != EMotionType::Static)
+			jv = inWorldSpaceAxis.Dot(inAngularVelocity1 - inAngularVelocity2);
+		else if constexpr (Type1 != EMotionType::Static)
+			jv = inWorldSpaceAxis.Dot(inAngularVelocity1);
+		else if constexpr (Type2 != EMotionType::Static)
+			jv = -inWorldSpaceAxis.Dot(inAngularVelocity2);
+		else
+			JPH_ASSERT(false); // Static vs static is nonsensical!
+
+		return this->mTotalLambda + this->mEffectiveMass * (jv - mBias);
+	}
+
+	/// Split form of SolveVelocityConstraint: applies the (clamped) total lambda from SolveVelocityConstraintGetTotalLambda.
+	inline bool					SolveVelocityConstraintApplyLambda(Vec3 &ioAngularVelocity1, Vec3 &ioAngularVelocity2, float inTotalLambda)
+	{
+		float delta_lambda = inTotalLambda - this->mTotalLambda;
+		this->mTotalLambda = inTotalLambda;
+		return ApplyVelocityStep(ioAngularVelocity1, ioAngularVelocity2, delta_lambda);
+	}
+
 private:
 	// Note: Constructor will not be called. This serves as 1 extra float so we can read the previous member using Vec3::sLoadFloat3Unsafe
 	float						mBias;
