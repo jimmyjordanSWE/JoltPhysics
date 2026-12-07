@@ -168,8 +168,9 @@ void ContactConstraintManager::ContactConstraint<Type1, Type2>::CalculateFrictio
 		mFrictionConstraint1.CalculateConstraintProperties(inInvM1, inInvI1, friction_point1, inInvM2, inInvI2, friction_point2, inWorldSpaceTangent1, surface_velocity1);
 		mFrictionConstraint2.CalculateConstraintProperties(inInvM1, inInvI1, friction_point1, inInvM2, inInvI2, friction_point2, inWorldSpaceTangent2, surface_velocity2);
 
-		// Only apply angular friction if we have more than 1 contact point
-		if (mNumContactPoints > 1)
+		// Only apply angular friction if we have more than 1 contact point, or a rolling resistance lever arm: a single
+		// contact point has no friction torque about the normal, so a ball would spin on the spot forever
+		if (mNumContactPoints > 1 || inSettings.mCombinedRollingResistance > 0.0f)
 			mAngularFrictionConstraint.CalculateConstraintProperties(inInvI1, inInvI2, inWorldSpaceNormal, inSettings.mRelativeAngularSurfaceVelocity.Dot(inWorldSpaceNormal));
 		else
 			mAngularFrictionConstraint.Deactivate();
@@ -1771,6 +1772,10 @@ bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstraintBase &i
 		max_rolling_lambda = max_linear_lambda * constraint.mCombinedRollingResistance;
 		max_linear_lambda *= constraint.mCombinedFriction;
 		max_angular_lambda *= constraint.mCombinedFriction;
+
+		// Spin about the normal is resisted over the same lever arm as rolling about the tangents: both are torques of
+		// the pressure in the contact patch, whose size the lever arm stands for
+		max_angular_lambda += max_rolling_lambda;
 	}
 
 	// First apply friction constraint (non-penetration is more important than friction)
