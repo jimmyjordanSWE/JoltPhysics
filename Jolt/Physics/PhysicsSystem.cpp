@@ -2171,6 +2171,13 @@ void PhysicsSystem::sSolveCCDContact(Body &ioBody1, float inInvM1, Mat44Arg inIn
 		MotionProperties *body2_mp = ioBody2.GetMotionProperties();
 		body2_mp->SetLinearVelocityClamped(linear_velocity2);
 		body2_mp->SetAngularVelocityClamped(angular_velocity2);
+		if constexpr (Type2 == EMotionType::Dynamic)
+		{
+			// The recipient's position was integrated before this impulse. Discard its
+			// previous sleep history so the position-based sleep test cannot erase the hit.
+			if (contact_constraint.GetTotalLambda() != 0.0f)
+				ioBody2.ResetSleepTimer();
+		}
 	}
 }
 
